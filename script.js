@@ -3,8 +3,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const simpleFormContainer = document.getElementById('simple-form-container');
     const customFormContainer = document.getElementById('custom-form-container');
-    const simpleModeBtn = document.getElementById('simple-mode-btn');
-    const customModeBtn = document.getElementById('custom-mode-btn');
+    const simpleModeBtn = document = document.getElementById('simple-mode-btn');
+    const customModeBtn = document = document.getElementById('custom-mode-btn');
 
     const scaffoldingForms = document.getElementById('scaffolding-forms');
     const customScaffoldingForms = document.getElementById('custom-scaffolding-forms');
@@ -142,6 +142,7 @@ document.addEventListener('DOMContentLoaded', () => {
         let totalFreeClamps = 0;
         let totalBases = 0;
         let totalLengthInMeters = 0;
+        let sectionLengths = [];
         
         pipeLengths.forEach(len => totalPipes[len] = 0);
         
@@ -163,8 +164,6 @@ document.addEventListener('DOMContentLoaded', () => {
              alert('足場の情報を入力してください。');
              return;
         }
-
-        let sectionHeights = [];
 
         formsToProcess.forEach((form, index) => {
             let length, height, location;
@@ -197,13 +196,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
-            sectionHeights.push({ length, height });
             totalLengthInMeters += length;
+            sectionLengths.push({
+                section: index + 1,
+                meter: length,
+                ken: Math.round((length / 1.8) * 2) / 2
+            });
 
             const numVerticalPipesPerSection = Math.ceil(length / 1.8) + 1;
             
+            // 縦パイプの計算 (現状維持)
             let heightPipes = [];
-            
             const singlePipe = pipeLengths.find(p => Math.abs(height - p) < 0.01);
             if (singlePipe) {
                 heightPipes.push(singlePipe);
@@ -248,6 +251,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
 
+            // 横パイプの計算 (各セクションで個別に行うように修正)
             let numHorizontalLevels;
             if (height >= 5) {
                 numHorizontalLevels = 5;
@@ -262,56 +266,27 @@ document.addEventListener('DOMContentLoaded', () => {
             } else if (location === 'concrete') {
                 totalBases += numVerticalPipesPerSection;
             }
-        });
-        
-        if (hasInvalidInput) {
-            alert('足場の長さと高さを正しく入力してください。');
-            return;
-        }
 
-        // 各段ごとの横パイプの計算ロジック
-        let maxHorizontalLevels = 0;
-        sectionHeights.forEach(section => {
-            let numLevels = Math.ceil(section.height / 1.8);
-            if (section.height >= 5) {
-                numLevels = 5;
-            }
-            if (numLevels > maxHorizontalLevels) {
-                maxHorizontalLevels = numLevels;
-            }
-        });
-
-        for (let i = 0; i < maxHorizontalLevels; i++) {
-            let requiredLengthForLevel = 0;
-            sectionHeights.forEach(section => {
-                let numLevels = Math.ceil(section.height / 1.8);
-                if (section.height >= 5) {
-                    numLevels = 5;
+            const requiredLength = length + 0.1;
+            function findBestCombination(target, pipes, currentComb = [], sum = 0) {
+                if (sum >= target) {
+                    return { comb: currentComb, waste: sum - target };
                 }
-                if (i < numLevels) {
-                    requiredLengthForLevel += section.length;
-                }
-            });
-
-            if (requiredLengthForLevel > 0) {
-                const requiredLength = requiredLengthForLevel + 0.1;
-                function findBestCombination(target, pipes, currentComb = [], sum = 0) {
-                    if (sum >= target) {
-                        return { comb: currentComb, waste: sum - target };
-                    }
-                    let bestResult = null;
-                    for (let j = 0; j < pipes.length; j++) {
-                        const pipe = pipes[j];
-                        const result = findBestCombination(target, pipes.slice(j), [...currentComb, pipe], sum + pipe);
-                        if (result) {
-                            if (!bestResult || result.waste < bestResult.waste) {
-                                bestResult = result;
-                            }
+                let bestResult = null;
+                for (let j = 0; j < pipes.length; j++) {
+                    const pipe = pipes[j];
+                    const result = findBestCombination(target, pipes.slice(j), [...currentComb, pipe], sum + pipe);
+                    if (result) {
+                        if (!bestResult || result.waste < bestResult.waste) {
+                            bestResult = result;
                         }
                     }
-                    return bestResult;
                 }
-                
+                return bestResult;
+            }
+            
+            let currentFormCombinationDetails = '';
+            for (let i = 0; i < numHorizontalLevels; i++) {
                 const bestResult = findBestCombination(requiredLength, pipeLengths.slice().sort((a, b) => b - a));
                 if (bestResult) {
                     const horizontalPipeCombination = bestResult.comb;
@@ -325,22 +300,48 @@ document.addEventListener('DOMContentLoaded', () => {
                     for (const len in combinationCounts) {
                         combinationString += `${len}mパイプ: ${combinationCounts[len]}本, `;
                     }
-                    combinationDetailsList.innerHTML += `<div class="combination-item"><p>横パイプ 段目 ${i + 1}: ${combinationString.slice(0, -2)}</p></div>`;
-                    pipeCombinationsDetails.style.display = 'block';
+                    currentFormCombinationDetails += `<div class="combination-item"><p>横パイプ 段目 ${i + 1}: ${combinationString.slice(0, -2)}</p></div>`;
                 } else {
-                    combinationDetailsList.innerHTML += `<div class="combination-item"><p>横パイプ 段目 ${i + 1}: 組み合わせが見つかりませんでした。</p></div>`;
-                    pipeCombinationsDetails.style.display = 'block';
+                    currentFormCombinationDetails += `<div class="combination-item"><p>横パイプ 段目 ${i + 1}: 組み合わせが見つかりませんでした。</p></div>`;
                 }
             }
+
+            if (currentFormCombinationDetails) {
+                 combinationDetailsList.innerHTML += `<h4>セクション #${index + 1} の横パイプの組み合わせ</h4>${currentFormCombinationDetails}`;
+                 pipeCombinationsDetails.style.display = 'block';
+            }
+        });
+        
+        if (hasInvalidInput) {
+            alert('足場の長さと高さを正しく入力してください。');
+            return;
         }
         
-        displayResults(totalPipes, totalPerpendicularClamps, totalJoints, totalStakes, totalFreeClamps, totalBases, totalLengthInMeters);
+        displayResults(totalPipes, totalPerpendicularClamps, totalJoints, totalStakes, totalFreeClamps, totalBases, totalLengthInMeters, sectionLengths);
     }
 
-    function displayResults(pipes, perpendicularClamps, joints, stakes, freeClamps, bases, totalMeters) {
+    function displayResults(pipes, perpendicularClamps, joints, stakes, freeClamps, bases, totalMeters, sectionLengths) {
         totalResultsDiv.innerHTML = '';
         
         let resultsHtml = '';
+        
+        resultsHtml += `
+            <div class="result-item">
+                <h4>総メートル数</h4>
+                <p>${totalMeters.toFixed(2)} m</p>
+            </div>
+            <div class="result-item">
+                <h4>総間数</h4>
+                <p>${(Math.round((totalMeters / 1.8) * 2) / 2).toFixed(1)} 間</p>
+            </div>
+            <div class="result-item">
+                <h4>セクションごとの長さ</h4>
+                <ul class="section-lengths-list">
+        `;
+        sectionLengths.forEach(s => {
+            resultsHtml += `<li>セクション #${s.section}: ${s.meter.toFixed(2)} m (${s.ken.toFixed(1)} 間)</li>`;
+        });
+        resultsHtml += `</ul></div>`;
         
         pipeLengths.sort((a, b) => b - a).forEach(len => {
             if (pipes[len] > 0) {
@@ -397,8 +398,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         totalResultsDiv.innerHTML = resultsHtml;
-        const totalKen = Math.round((totalMeters / 1.8) * 2) / 2;
-        totalKenDiv.innerHTML = `<p>${totalKen.toFixed(1)} 間</p>`;
     }
 
     simpleModeBtn.addEventListener('click', () => {
